@@ -28,8 +28,24 @@ input,textarea,select{width:100%;padding:11px;border:1.5px solid #cfd9cc;border-
 textarea{min-height:76px}
 #out{white-space:pre-wrap;min-height:120px}
 .err{color:#c0271b;font-weight:600}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:12px 0;gap:10px;flex-wrap:wrap}
+.bar .who{font-size:14px;opacity:.85}
+.dash{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));padding:20px 0 4px}
+.big{font-size:30px;font-weight:700;color:var(--g)}
+.price{border:2px solid #e3eadf}
+.price.hot{border-color:var(--o)}
+.price ul{margin:8px 0;padding-left:18px}
+.small{font-size:13px;opacity:.7}
 footer{text-align:center;padding:26px;opacity:.65;font-size:14px}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// === এখানে নিজের Supabase তথ্য বসাও (Project Settings > API) ===
+// anon key পাবলিক — এটা ওয়েবসাইটে রাখা নিরাপদ। service_role key কখনো এখানে বসাবে না!
+const SUPABASE_URL = "https://dofwysxluffvlckrpinb.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvZnd5c3hsdWZmdmxja3JwaW5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NDgwMDIsImV4cCI6MjExMjMyNDAwMn0.3PTvtBLi2KQGZO6IbDPxgyRTwEDIGMp41B3RkvXu0vs";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+</script>
 </head>
 <body>
 <section class="hero"><div class="w">
@@ -37,6 +53,41 @@ footer{text-align:center;padding:26px;opacity:.65;font-size:14px}
 <p>প্রফেশনাল ফুড ও ই-কমার্স বিজ্ঞাপনের স্টাইল হুবহু ফলো করে আপনার প্রোডাক্টের জন্য নতুন ইউনিক ডিজাইনের প্রম্পট লিখে দেয় AI।</p>
 <a class="btn" href="#tool">এখনই শুরু করুন</a>
 </div></section>
+<div class="w">
+<div class="bar">
+  <div class="who" id="who">লগইন করলে ফ্রিতে ৫টা প্রম্পট পাবেন</div>
+  <div>
+    <button class="btn" id="loginBtn">Google দিয়ে লগইন</button>
+    <button class="btn" id="logoutBtn" hidden style="background:#555">লগআউট</button>
+  </div>
+</div>
+
+<div id="dashWrap" hidden>
+<h2>আমার Dashboard</h2>
+<div class="dash">
+  <div class="card"><b>বর্তমান প্ল্যান</b><span class="big" id="dPlan">Free</span></div>
+  <div class="card"><b>বাকি ক্রেডিট</b><span class="big" id="dCredits">0</span><div class="small">১টা প্রম্পট = ১ ক্রেডিট</div></div>
+  <div class="card"><b>ইমেইল</b><span id="dEmail" style="word-break:break-all"></span></div>
+</div>
+
+<h2>প্ল্যান আপগ্রেড করুন</h2>
+<div class="dash">
+  <div class="card price"><b>Free</b><div class="big">০ টাকা</div><ul><li>৫ ক্রেডিট</li><li>৫টা প্রম্পট</li></ul></div>
+  <div class="card price hot"><b>Pro ⭐</b><div class="big">৪৯৯ টাকা</div><ul><li>১০০০ ক্রেডিট</li><li>১০০০টা প্রম্পট</li></ul><button class="btn buy" data-plan="pro">Pro নিন</button></div>
+  <div class="card price"><b>Max</b><div class="big">৭৫০ টাকা</div><ul><li>২০০০ ক্রেডিট</li><li>২০০০টা প্রম্পট</li></ul><button class="btn buy" data-plan="max">Max নিন</button></div>
+</div>
+<div class="card" id="payBox" hidden style="margin-top:14px">
+  <b id="payTitle">পেমেন্ট করুন</b>
+  <p class="small">বিকাশ/নগদে (Send Money) টাকা পাঠিয়ে নিচে TrxID জমা দিন। যাচাই করে ক্রেডিট যোগ করে দেওয়া হবে।<br>নম্বর: <b>বিকাশ: 01721928013 · নগদ: 01757139022</b></p>
+  <div style="display:grid;gap:10px">
+    <input id="payTrx" placeholder="Transaction ID (TrxID)">
+    <input id="payFrom" placeholder="যে নম্বর থেকে পাঠিয়েছেন">
+    <button class="btn" id="paySend">জমা দিন</button>
+    <div id="payMsg" class="small"></div>
+  </div>
+</div>
+</div>
+</div>
 
 <div class="w">
 <div class="grid">
@@ -78,20 +129,51 @@ const rd=f=>new Promise(r=>{const i=new Image();i.onload=()=>{const k=Math.min(1
 function nextStyle(){let n=0;try{n=+localStorage.getItem('n')||0;localStorage.setItem('n',n+1)}catch(e){}return n%names.length}
 $('#f').onsubmit=async e=>{
  e.preventDefault();
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session){alert('আগে Google দিয়ে লগইন করুন');window.scrollTo({top:0,behavior:'smooth'});return}
  const b=$('#b'),box=$('#box'),out=$('#out');
  b.disabled=true;b.textContent='তৈরি হচ্ছে...';box.hidden=false;out.className='';out.textContent='অপেক্ষা করুন...';
  try{
   const images=await Promise.all([...$('#p').files].slice(0,3).map(rd));
   const refs=await Promise.all([...$('#r').files].slice(0,2).map(rd));
   const st=$('#s').value==='auto'?nextStyle():+$('#s').value;
-  const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({headline:$('#h').value,info:$('#i').value,extra:$('#x').value,ratio:$('#a').value,style:st,images,refs})});
+  const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify({headline:$('#h').value,info:$('#i').value,extra:$('#x').value,ratio:$('#a').value,style:st,images,refs})});
   const j=await r.json();
   if(!r.ok)throw new Error(j.error||'সমস্যা হয়েছে');
   out.textContent=j.prompt;
+  if(typeof j.credits==='number'){$('#dCredits').textContent=j.credits}
  }catch(er){out.className='err';out.textContent=er.message}
  b.disabled=false;b.textContent='প্রম্পট তৈরি করুন';
 };
 $('#c').onclick=async()=>{try{await navigator.clipboard.writeText($('#out').textContent);$('#c').textContent='কপি হয়েছে ✓'}catch(e){}setTimeout(()=>$('#c').textContent='কপি করুন',1500)};
+</script>
+
+<script>
+let currentUser=null, chosenPlan=null;
+async function refreshUI(){
+ const {data:{session}}=await sb.auth.getSession();
+ currentUser=session?.user||null;
+ $('#loginBtn').hidden=!!currentUser;
+ $('#logoutBtn').hidden=!currentUser;
+ $('#dashWrap').hidden=!currentUser;
+ if(currentUser){
+   $('#who').textContent='স্বাগতম, '+(currentUser.email||'');
+   $('#dEmail').textContent=currentUser.email||'';
+   const {data}=await sb.from('profiles').select('plan,credits').eq('id',currentUser.id).single();
+   if(data){$('#dPlan').textContent=data.plan.toUpperCase();$('#dCredits').textContent=data.credits}
+ } else { $('#who').textContent='লগইন করলে ফ্রিতে ৫টা প্রম্পট পাবেন'; }
+}
+$('#loginBtn').onclick=()=>sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
+$('#logoutBtn').onclick=async()=>{await sb.auth.signOut();refreshUI()};
+document.querySelectorAll('.buy').forEach(b=>b.onclick=()=>{chosenPlan=b.dataset.plan;$('#payBox').hidden=false;$('#payTitle').textContent=(chosenPlan==='pro'?'Pro — ৪৯৯ টাকা':'Max — ৭৫০ টাকা')+' পেমেন্ট করুন';$('#payBox').scrollIntoView({behavior:'smooth'})});
+$('#paySend').onclick=async()=>{
+ const trx=$('#payTrx').value.trim();
+ if(!currentUser||!chosenPlan||!trx){$('#payMsg').textContent='TrxID দিন';return}
+ const {error}=await sb.from('payment_requests').insert({user_id:currentUser.id,email:currentUser.email,plan:chosenPlan,trx_id:trx,sender_number:$('#payFrom').value.trim()});
+ $('#payMsg').textContent=error?('সমস্যা: '+error.message):'জমা হয়েছে ✓ যাচাই করে ক্রেডিট যোগ করা হবে।';
+};
+sb.auth.onAuthStateChange(refreshUI);
+refreshUI();
 </script>
 </body>
 </html>

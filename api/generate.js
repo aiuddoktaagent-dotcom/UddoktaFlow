@@ -3,6 +3,46 @@
 // GEMINI_API_KEY (required)
 // GEMINI_MODEL (optional)
 
+
+// --- Supabase: login check + credit system ---
+// Vercel Environment Variables:
+// SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (secret, server-only)
+const SB_URL = process.env.SUPABASE_URL;
+const SB_SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+async function getUser(req) {
+  const auth = req.headers.authorization || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  if (!token || !SB_URL || !SB_SERVICE) return null;
+  const r = await fetch(`${SB_URL}/auth/v1/user`, {
+    headers: { apikey: SB_SERVICE, Authorization: `Bearer ${token}` }
+  });
+  if (!r.ok) return null;
+  return r.json();
+}
+
+async function getProfile(userId) {
+  const r = await fetch(
+    `${SB_URL}/rest/v1/profiles?id=eq.${userId}&select=plan,credits`,
+    { headers: { apikey: SB_SERVICE, Authorization: `Bearer ${SB_SERVICE}` } }
+  );
+  const rows = await r.json();
+  return Array.isArray(rows) ? rows[0] : null;
+}
+
+async function setCredits(userId, credits) {
+  await fetch(`${SB_URL}/rest/v1/profiles?id=eq.${userId}`, {
+    method: "PATCH",
+    headers: {
+      apikey: SB_SERVICE,
+      Authorization: `Bearer ${SB_SERVICE}`,
+      "Content-Type": "application/json",
+      Prefer: "return=minimal"
+    },
+    body: JSON.stringify({ credits, updated_at: new Date().toISOString() })
+  });
+}
+
 const STYLES = [
   "Cream grid background with a bold deep-green diagonal block across the lower half; product centered on the diagonal; two-line headline top-center (line 1 green, line 2 black, heavy Bangla display font); small brand logo at top; orange rounded phone pill bottom-center; a few floating green leaves.",
 
@@ -33,6 +73,19 @@ module.exports = async (req, res) => {
   }
 
   try {
+    // Login + credit check (server-side, cannot be bypassed from the browser)
+    const authUser = await getUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: "আগে Google দিয়ে লগইন করুন" });
+    }
+    const profile = await getProfile(authUser.id);
+    if (!profile) {
+      return res.status(403).json({ error: "আপনার অ্যাকাউন্ট পাওয়া যায়নি, আবার লগইন করুন" });
+    }
+    if (profile.credits <= 0) {
+      return res.status(402).json({ error: "ক্রেডিট শেষ! Dashboard থেকে Pro বা Max প্ল্যান নিন" });
+    }
+
     const {
       headline = "",
       info = "",
@@ -168,8 +221,13 @@ Extra instruction: ${extra || "none"}`;
       });
     }
 
+    const remaining = profile.credits - 1;
+    await setCredits(authUser.id, remaining);
+
     return res.status(200).json({
-      prompt
+      prompt,
+      credits: remaining,
+      plan: profile.plan
     });
 
   } catch (error) {
